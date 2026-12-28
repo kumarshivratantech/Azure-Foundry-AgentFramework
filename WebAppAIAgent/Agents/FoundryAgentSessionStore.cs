@@ -8,13 +8,14 @@ public sealed class FoundryAgentSessionStore(IDistributedCache cache) : IFoundry
 {
     private static readonly DistributedCacheEntryOptions Options = new()
     {
-        SlidingExpiration = TimeSpan.FromMinutes(30)
+        SlidingExpiration = TimeSpan.FromMinutes(30),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(4)
     };
 
     public async Task<AgentSession> GetOrCreateAsync(
         AIAgent agent, string sessionKey, CancellationToken ct)
     {
-        var json = await cache.GetStringAsync(Key(sessionKey), ct);
+        var json = await cache.GetStringAsync(Key(agent, sessionKey), ct);
 
         if (json is null)
             return await agent.CreateSessionAsync(ct);
@@ -28,8 +29,8 @@ public sealed class FoundryAgentSessionStore(IDistributedCache cache) : IFoundry
     {
         var state = await agent.SerializeSessionAsync(session, cancellationToken: ct);
 
-        await cache.SetStringAsync(Key(sessionKey), state.GetRawText(), Options, ct);
+        await cache.SetStringAsync(Key(agent, sessionKey), state.GetRawText(), Options, ct);
     }
 
-    private static string Key(string sessionKey) => $"agent-session:{sessionKey}";
+    private static string Key(AIAgent agent, string sessionKey) => $"agent-session:{agent.Name}:{sessionKey}";
 }
