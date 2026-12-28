@@ -1,0 +1,22 @@
+﻿# Application settings
+appsettings.json
+appsettings.*.json
+
+# Keep example configuration files
+!appsettings.example.json
+
+# Build folders
+bin/
+obj/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Logs
+*.log

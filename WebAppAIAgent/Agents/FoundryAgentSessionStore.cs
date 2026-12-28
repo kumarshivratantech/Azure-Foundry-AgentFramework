@@ -1,0 +1,35 @@
+﻿using Microsoft.Agents.AI;
+using Microsoft.Extensions.Caching.Distributed;
+using System.Text.Json;
+
+namespace WebAppAIAgent.Agents;
+
+public sealed class FoundryAgentSessionStore(IDistributedCache cache) : IFoundryAgentSessionStore
+{
+    private static readonly DistributedCacheEntryOptions Options = new()
+    {
+        SlidingExpiration = TimeSpan.FromMinutes(30)
+    };
+
+    public async Task<AgentSession> GetOrCreateAsync(
+        AIAgent agent, string sessionKey, CancellationToken ct)
+    {
+        var json = await cache.GetStringAsync(Key(sessionKey), ct);
+
+        if (json is null)
+            return await agent.CreateSessionAsync(ct);
+
+        var state = JsonSerializer.Deserialize<JsonElement>(json);
+        return await agent.DeserializeSessionAsync(state, cancellationToken: ct);
+    }
+
+    public async Task SaveAsync(
+        AIAgent agent, string sessionKey, AgentSession session, CancellationToken ct)
+    {
+        var state = await agent.SerializeSessionAsync(session, cancellationToken: ct);
+
+        await cache.SetStringAsync(Key(sessionKey), state.GetRawText(), Options, ct);
+    }
+
+    private static string Key(string sessionKey) => $"agent-session:{sessionKey}";
+}

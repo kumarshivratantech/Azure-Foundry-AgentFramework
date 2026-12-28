@@ -1,0 +1,6 @@
+@WebAppAIAgent_HostAddress = http://localhost:5031
+
+GET {{WebAppAIAgent_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
