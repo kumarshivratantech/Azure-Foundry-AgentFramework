@@ -20,8 +20,15 @@ public sealed class FoundryAgentSessionStore(IDistributedCache cache) : IFoundry
         if (json is null)
             return await agent.CreateSessionAsync(ct);
 
-        var state = JsonSerializer.Deserialize<JsonElement>(json);
-        return await agent.DeserializeSessionAsync(state, cancellationToken: ct);
+        try
+        {
+            var state = JsonSerializer.Deserialize<JsonElement>(json);
+            return await agent.DeserializeSessionAsync(state, cancellationToken: ct);
+        }
+        catch (JsonException)
+        {
+            return await agent.CreateSessionAsync(ct);
+        }
     }
 
     public async Task SaveAsync(
