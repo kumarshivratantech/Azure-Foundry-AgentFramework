@@ -41,8 +41,12 @@ public class Program
         builder.Services.AddScoped<IInventoryService, InventoryService>();
         builder.Services.AddScoped<IInventoryTools, InventoryTools>();
         builder.Services.AddScoped<ICustomerService, CustomerService>();
-        builder.Services.AddSingleton<IFoundryAgentSessionStore, FoundryAgentSessionStore>();
+
+        builder.Services.AddScoped<ISupervisorAgent, SupervisorAgent>();
+        builder.Services.AddScoped<IIntentParserAgent, IntentParserAgent>();
         builder.Services.AddDistributedMemoryCache();
+        builder.Services.AddSingleton<IFoundryAgentSessionStore, FoundryAgentSessionStore>();
+        builder.Services.AddScoped<IAgentOrchestratorService, AgentOrchestratorService>();
 
         var app = builder.Build();
 

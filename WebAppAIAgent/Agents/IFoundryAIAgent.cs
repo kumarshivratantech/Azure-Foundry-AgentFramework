@@ -4,5 +4,5 @@ namespace WebAppAIAgent.Agents;
 
 public interface IFoundryAIAgent
 {
-    Task<AIAgent> GetChatMessage();
+    AIAgent CreateOrderAgent();
 }
