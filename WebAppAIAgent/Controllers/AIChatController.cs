@@ -14,17 +14,28 @@ public class AIChatController : ControllerBase
     private readonly IFoundryAIAgent _foundryAIAgent;
     private readonly IFoundryAgentSessionStore _foundryAgentSessionStore;
     private readonly IAgentOrchestratorService _agentOrchestratorService;
+    private readonly ILogger<AIChatController> _logger;
 
-    public AIChatController(IFoundryAIAgent foundryAIAgent, IFoundryAgentSessionStore foundryAgentSessionStore, IAgentOrchestratorService agentOrchestratorService)
+    public AIChatController(IFoundryAIAgent foundryAIAgent, IFoundryAgentSessionStore foundryAgentSessionStore, ILogger<AIChatController> logger, IAgentOrchestratorService agentOrchestratorService)
     {
         _foundryAIAgent = foundryAIAgent;
         _foundryAgentSessionStore = foundryAgentSessionStore;
         _agentOrchestratorService = agentOrchestratorService;
+        _logger = logger;
     }
     [HttpPost("ProcessChatMessage")]
     public async Task<ActionResult<ChatApiResponse>> ProcessChatMessage([FromBody] ChatRequest chatRequest, CancellationToken cancellationToken = default)
     {
         AIAgent aiAgent = _foundryAIAgent.CreateOrderAgent();
+
+        if (chatRequest == null)
+        {
+            _logger.LogInformation("Request message should not be empty");
+            return BadRequest("Request message should not be empty");
+        }
+
+        _logger.LogInformation("Chat request. ConversationId: {ConversationId}, MessageLength: {MessageLength}", chatRequest.ConversationId,
+                            chatRequest.userMessage?.Length);
 
         var session = await _foundryAgentSessionStore.GetOrCreateAsync(aiAgent, chatRequest.ConversationId, cancellationToken);
 
@@ -39,6 +50,9 @@ public class AIChatController : ControllerBase
 
         await _foundryAgentSessionStore
                         .SaveAsync(aiAgent, chatRequest.ConversationId, session, cancellationToken);
+
+        _logger.LogInformation("Chat request completed. ConversationId: {ConversationId}, chat response : {ChatResponse}, MessageLength: {MessageLength}", chatRequest.ConversationId, response.Text,
+                            response.Usage?.TotalTokenCount);
 
         return Ok(new ChatApiResponse(
                 response.Text,
