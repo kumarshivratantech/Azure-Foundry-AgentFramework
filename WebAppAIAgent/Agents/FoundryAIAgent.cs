@@ -24,6 +24,9 @@ public class FoundryAIAgent : IFoundryAIAgent
             model: _options.DeploymentName,
             instructions: OrderInstructions.OrderAgentInstructions,
             name: "OrderAgent",
-            description: "Order related information");
+            description: "Order related information")
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "OrderAgent.Telemetry")
+            .Build();
     }
 }

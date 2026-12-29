@@ -1,5 +1,6 @@
 using Azure.AI.Projects;
 using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 using WebAppAIAgent.Agents;
@@ -28,6 +29,14 @@ public class Program
             var foundryOptions = options.GetRequiredService<IOptions<FoundryOptions>>().Value;
             return new AIProjectClient(new Uri(foundryOptions.ProjectEndpoint), new DefaultAzureCredential());
         });
+
+        builder.Services.AddOpenTelemetry()
+            .UseAzureMonitor(options =>
+            {
+                options.ConnectionString = builder.Configuration["ApplicationInsights:ConnectionString"];
+            })
+            .WithTracing(t => t.AddSource("OrderAgent.Telemetry"))
+            .WithMetrics(t => t.AddMeter("OrderAgent.Telemetry"));
 
         builder.Services.AddScoped<IOrderRepository, OrderRepository>();
         builder.Services.AddScoped<IOrderService, OrderService>();
