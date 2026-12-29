@@ -22,7 +22,7 @@ public class AIChatController : ControllerBase
         _agentOrchestratorService = agentOrchestratorService;
     }
     [HttpPost("ProcessChatMessage")]
-    public async Task<ActionResult<ChatResponse>> ProcessChatMessage([FromBody] ChatRequest chatRequest, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<ChatApiResponse>> ProcessChatMessage([FromBody] ChatRequest chatRequest, CancellationToken cancellationToken = default)
     {
         AIAgent aiAgent = _foundryAIAgent.CreateOrderAgent();
 
@@ -40,11 +40,11 @@ public class AIChatController : ControllerBase
         await _foundryAgentSessionStore
                         .SaveAsync(aiAgent, chatRequest.ConversationId, session, cancellationToken);
 
-        return Ok(new
-        {
-            Message = response.Text,
-            ConversationId = chatRequest.ConversationId
-        });
+        return Ok(new ChatApiResponse(
+                response.Text,
+                chatRequest.ConversationId,
+                response.Usage?.TotalTokenCount)
+        );
     }
 
 
