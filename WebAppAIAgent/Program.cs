@@ -1,8 +1,13 @@
 using Azure.AI.Projects;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Azure.Search.Documents;
+using Azure.Search.Documents.Indexes;
 using Microsoft.Extensions.Options;
+using OpenAI;
+using OpenAI.Embeddings;
 using Scalar.AspNetCore;
+using System.ClientModel.Primitives;
 using WebAppAIAgent.Agents;
 using WebAppAIAgent.Repositories;
 using WebAppAIAgent.Services;
@@ -13,7 +18,7 @@ namespace WebAppAIAgent;
 
 public class Program
 {
-    public static void Main(string[] args)
+    public async static Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +34,39 @@ public class Program
             var foundryOptions = options.GetRequiredService<IOptions<FoundryOptions>>().Value;
             return new AIProjectClient(new Uri(foundryOptions.ProjectEndpoint), new DefaultAzureCredential());
         });
+#pragma warning disable OPENAI001
+        builder.Services.AddSingleton<EmbeddingClient>(sp =>
+        {
+            var o = sp.GetRequiredService<IOptions<FoundryOptions>>().Value;
+
+            return new EmbeddingClient(
+                model: o.EmbeddingDeployment,
+                authenticationPolicy: new BearerTokenPolicy(
+                    new AzureCliCredential(), "https://ai.azure.com/.default"),
+                options: new OpenAIClientOptions
+                {
+                    Endpoint = new Uri(o.OpenAIEndpoint)
+                });
+        });
+
+#pragma warning restore OPENAI001
+
+        builder.Services.AddSingleton<SearchIndexClient>(options =>
+        {
+            var foundryOptions = options.GetRequiredService<IOptions<FoundryOptions>>().Value;
+            var searchIndexClient = new SearchIndexClient(new Uri(foundryOptions.AzureSearchEndpoint), new DefaultAzureCredential());
+            return searchIndexClient;
+        });
+
+        builder.Services.AddSingleton<SearchClient>(options =>
+        {
+            var foundryOptions = options.GetRequiredService<IOptions<FoundryOptions>>().Value;
+            var searchClient = new SearchClient(new Uri(foundryOptions.AzureSearchEndpoint), foundryOptions.IndexName, new DefaultAzureCredential());
+            return searchClient;
+        });
+
+        builder.Services.AddScoped<PdfProcessingService>();
+        builder.Services.AddScoped<IEmbeddingService, EmbeddingService>();
 
         builder.Services.AddOpenTelemetry()
             .UseAzureMonitor(options =>
@@ -50,14 +88,22 @@ public class Program
         builder.Services.AddScoped<IInventoryService, InventoryService>();
         builder.Services.AddScoped<IInventoryTools, InventoryTools>();
         builder.Services.AddScoped<ICustomerService, CustomerService>();
-
         builder.Services.AddScoped<ISupervisorAgent, SupervisorAgent>();
         builder.Services.AddScoped<IIntentParserAgent, IntentParserAgent>();
         builder.Services.AddDistributedMemoryCache();
         builder.Services.AddSingleton<IFoundryAgentSessionStore, FoundryAgentSessionStore>();
         builder.Services.AddScoped<IAgentOrchestratorService, AgentOrchestratorService>();
+        builder.Services.AddScoped<SearchIndexSetup>();
 
         var app = builder.Build();
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var indexSetup =
+                scope.ServiceProvider.GetRequiredService<SearchIndexSetup>();
+
+            await indexSetup.CreateIndexAsync();
+        }
 
         if (app.Environment.IsDevelopment())
         {

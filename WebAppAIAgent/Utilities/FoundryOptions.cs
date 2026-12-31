@@ -16,4 +16,12 @@ public sealed class FoundryOptions
 
     [Required, Url]
     public string OpenAIEndpoint { get; set; } = String.Empty;
+
+    [Required]
+    public string EmbeddingDeployment { get; set; } = String.Empty;
+
+    [Required, Url]
+    public string AzureSearchEndpoint { get; set; } = String.Empty;
+
+    public string IndexName { get; set; } = String.Empty;
 }
