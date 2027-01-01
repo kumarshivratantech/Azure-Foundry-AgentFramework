@@ -1,20 +1,28 @@
 ﻿using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using WebAppAIAgent.Models;
 
 namespace WebAppAIAgent.Services;
 
 public class PdfProcessingService
 {
-    public string ExtractText(Stream stream)
+    public List<PdfPageContentModel> ExtractText(Stream stream)
     {
-        using var document = PdfDocument.Open(stream);
+        var pages = new List<PdfPageContentModel>();
 
-        var result = new List<string>();
+        using var document = PdfDocument.Open(stream);
 
         foreach (var page in document.GetPages())
         {
-            result.Add(page.Text);
+            var text = ContentOrderTextExtractor.GetText(page);
+
+            pages.Add(new PdfPageContentModel
+            {
+                PageNumber = page.Number,
+                Content = text
+            });
         }
 
-        return string.Join("\n", result);
+        return pages;
     }
 }

@@ -1,27 +1,53 @@
-﻿namespace WebAppAIAgent.Utilities;
+﻿using Microsoft.SemanticKernel.Text;
+using WebAppAIAgent.Models;
 
-public class TextChunker
+namespace WebAppAIAgent.Utilities;
+
+#pragma warning disable SKEXP0050
+public class RecursiveChunkingService
 {
-    public static List<string> Split(
-        string text,
+    public static List<DocumentChunkModel> Split(
+        List<PdfPageContentModel> pages,
         int chunkSize = 2000,
-        int overlap = 200)
+        int overlap = 200,
+        string tenantId = "",
+        string documentId = "",
+        string fileName = "")
     {
-        var chunks = new List<string>();
+        var result = new List<DocumentChunkModel>();
 
-        int start = 0;
+        int chunkNumber = 1;
 
-        while (start < text.Length)
+        foreach (var page in pages)
         {
-            int length = Math.Min(
-                chunkSize,
-                text.Length - start);
+            if (string.IsNullOrWhiteSpace(page.Content))
+                continue;
 
-            chunks.Add(text.Substring(start, length));
+            var lines = TextChunker.SplitPlainTextLines(
+                page.Content,
+                600);
 
-            start += chunkSize - overlap;
+            var chunks = TextChunker.SplitPlainTextParagraphs(
+                lines,
+                600,
+                80);
+
+            foreach (var chunk in chunks)
+            {
+                result.Add(new DocumentChunkModel
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    TenantId = tenantId,
+                    DocumentId = documentId,
+                    FileName = fileName,
+                    Content = chunk,
+                    PageNumber = page.PageNumber,
+                    ChunkNumber = chunkNumber++,
+                    UploadedAt = DateTimeOffset.UtcNow
+                });
+            }
         }
 
-        return chunks;
+        return result;
     }
 }

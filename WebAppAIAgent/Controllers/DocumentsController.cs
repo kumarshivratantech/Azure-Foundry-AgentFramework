@@ -1,6 +1,8 @@
 ﻿using Azure.Search.Documents;
 using Azure.Search.Documents.Models;
 using Microsoft.AspNetCore.Mvc;
+using System.Text;
+using WebAppAIAgent.Agents;
 using WebAppAIAgent.Models;
 using WebAppAIAgent.Services;
 using WebAppAIAgent.Utilities;
@@ -14,12 +16,14 @@ public class DocumentsController : ControllerBase
     private readonly PdfProcessingService _pdfProcessingService;
     private readonly IEmbeddingService _embeddingService;
     private readonly SearchClient _searchClient;
+    private readonly RAGChatAgent _rAGChatAgent;
 
-    public DocumentsController(PdfProcessingService pdfProcessingService, IEmbeddingService embeddingService, SearchClient searchClient)
+    public DocumentsController(PdfProcessingService pdfProcessingService, IEmbeddingService embeddingService, SearchClient searchClient, RAGChatAgent rAGChatAgent)
     {
         _pdfProcessingService = pdfProcessingService;
         _embeddingService = embeddingService;
         _searchClient = searchClient;
+        _rAGChatAgent = rAGChatAgent;
     }
 
     [HttpPost("upload_pdf")]
@@ -36,17 +40,17 @@ public class DocumentsController : ControllerBase
         }
 
         using var stream = formFile.OpenReadStream();
-        var text = _pdfProcessingService.ExtractText(stream);
-
-        var chunks = TextChunker.Split(text);
-
+        var listOfPdfPageContentModels = _pdfProcessingService.ExtractText(stream);
         var documentId = Guid.NewGuid().ToString();
+        var chunks = RecursiveChunkingService.Split(listOfPdfPageContentModels, documentId: documentId, tenantId: tenantId, fileName: formFile.FileName);
+
+
         var documents = new List<DocumentChunkModel>();
 
         foreach (var chunk in chunks)
         {
             var embedding =
-                await _embeddingService.GenerateEmbeddingAsync(chunk);
+                await _embeddingService.GenerateEmbeddingAsync(chunk.Content);
 
             documents.Add(new DocumentChunkModel
             {
@@ -54,9 +58,11 @@ public class DocumentsController : ControllerBase
                 TenantId = tenantId,
                 DocumentId = documentId,
                 FileName = Path.GetFileName(formFile.FileName),
-                Content = chunk,
+                Content = chunk.Content,
                 UploadedAt = DateTimeOffset.UtcNow,
-                ContentVector = embedding
+                ContentVector = embedding,
+                PageNumber = chunk.PageNumber,
+                ChunkNumber = chunk.ChunkNumber
             });
         }
 
@@ -79,39 +85,91 @@ public class DocumentsController : ControllerBase
         var vector_query = new VectorizedQuery(embedding_request)
         {
             KNearestNeighborsCount = 10,
-            Fields = { "contentVector" }
+            Fields = { "ContentVector" }
         };
 
         var options = new SearchOptions
         {
             Size = 10,
-            Filter = $"tenantId eq '{tenantId.Trim().Replace("'", "''")}'",
+            Filter = $"TenantId eq '{tenantId.Trim().Replace("'", "''")}'",
             VectorSearch = new VectorSearchOptions
             {
                 Queries = { vector_query },
                 FilterMode = VectorFilterMode.PreFilter
             },
+            QueryType = SearchQueryType.Semantic,
+            SemanticSearch = new SemanticSearchOptions
+            {
+                SemanticConfigurationName = "policy-semantic-config"
+            },
         };
 
-        var results = await _searchClient.SearchAsync<DocumentChunkModel>(
+        var searchResponse = await _searchClient.SearchAsync<DocumentChunkModel>(
             query_request,
             options);
 
-        var response = new List<object>();
+        options.Select.Add("DocumentId");
+        options.Select.Add("FileName");
+        options.Select.Add("Content");
+        options.Select.Add("PageNumber");
+        options.Select.Add("ChunkNumber");
 
-        await foreach (var result in results.Value.GetResultsAsync())
+        var retrievedChunks = new List<RetrievedChunkModel>();
+
+        await foreach (var result in searchResponse.Value.GetResultsAsync())
         {
-            response.Add(new
+            retrievedChunks.Add(new RetrievedChunkModel
             {
-                result.Document.DocumentId,
-                result.Document.FileName,
-                result.Document.Content,
-                result.Document.PageNumber,
-                Score = result.Score
+                DocumentId = result.Document.DocumentId,
+                FileName = result.Document.FileName,
+                Content = result.Document.Content,
+                PageNumber = result.Document.PageNumber,
+                SearchScore = result.Score,
+                RerankerScore = result.SemanticSearch.RerankerScore
             });
         }
 
-        return Ok(response);
+        var selectedChunks = retrievedChunks
+                    .Where(x => x.RerankerScore.HasValue)
+                    .OrderByDescending(x => x.RerankerScore)
+                    .Take(5)
+                    .ToList();
+
+
+        var contextBuilder = new StringBuilder();
+
+        foreach (var chunk in selectedChunks)
+        {
+            contextBuilder.AppendLine(
+                $"Document: {chunk.FileName}");
+
+            contextBuilder.AppendLine(
+                $"Page: {chunk.PageNumber}");
+
+            contextBuilder.AppendLine(
+                $"Content: {chunk.Content}");
+
+            contextBuilder.AppendLine("--------------------------------");
+        }
+
+        string context = contextBuilder.ToString();
+
+        var prompt = $"""
+        Answer the following question using the retrieved evidence.
+
+        <retrieved_context>
+        {context}
+        </retrieved_context>
+
+        <user_question>
+        {query_request}
+        </user_question>
+        """;
+
+        var aiAgent = _rAGChatAgent.CreateRAGAgent();
+
+        var response = await aiAgent.RunAsync(prompt);
+        return Ok(response.Text);
     }
 
 }

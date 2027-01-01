@@ -94,6 +94,7 @@ public class Program
         builder.Services.AddSingleton<IFoundryAgentSessionStore, FoundryAgentSessionStore>();
         builder.Services.AddScoped<IAgentOrchestratorService, AgentOrchestratorService>();
         builder.Services.AddScoped<SearchIndexSetup>();
+        builder.Services.AddScoped<RAGChatAgent>();
 
         var app = builder.Build();
 

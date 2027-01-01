@@ -17,52 +17,79 @@ public class SearchIndexSetup
     }
     public async Task CreateIndexAsync()
     {
+        var semanticConfig = new SemanticConfiguration(
+            "policy-semantic-config",
+            new SemanticPrioritizedFields
+            {
+                TitleField = new SemanticField("FileName"),
+
+                ContentFields =
+                {
+                new SemanticField("Content")
+                }
+            });
+
         var index = new SearchIndex(_options.Value.IndexName)
         {
             Fields =
+        {
+            new SimpleField("Id", SearchFieldDataType.String)
             {
-                new SimpleField("id", SearchFieldDataType.String)
-                {
-                    IsKey = true,
-                },
+                IsKey = true
+            },
 
-                new SimpleField("tenantId", SearchFieldDataType.String)
-                {
-                    IsFilterable = true,
-                },
+            new SimpleField("TenantId", SearchFieldDataType.String)
+            {
+                IsFilterable = true
+            },
 
-                new SimpleField("documentId", SearchFieldDataType.String)
-                {
-                    IsFilterable = true
-                },
+            new SimpleField("DocumentId", SearchFieldDataType.String)
+            {
+                IsFilterable = true
+            },
 
-                new SearchableField("filename"),
+            new SearchableField("FileName"),
 
-                new SearchableField("content"),
+            new SearchableField("Content"),
 
-                new SimpleField("pageNumber", SearchFieldDataType.Int32)
-                {
-                    IsFilterable = true,
-                },
+            new SimpleField("PageNumber", SearchFieldDataType.Int32)
+            {
+                IsFilterable = true
+            },
 
-                new SimpleField("uploadedAt", SearchFieldDataType.DateTimeOffset),
+            new SimpleField("ChunkNumber", SearchFieldDataType.Int32)
+            {
+                IsFilterable = true
+            },
 
-                new SearchField("contentVector", SearchFieldDataType.Collection(SearchFieldDataType.Single))
-                {
-                    IsSearchable = true,
-                    VectorSearchDimensions = 1536,
-                    VectorSearchProfileName = "vector-profile"
-                }
+            new SimpleField("UploadedAt", SearchFieldDataType.DateTimeOffset),
+
+            new SearchField("ContentVector",
+                SearchFieldDataType.Collection(SearchFieldDataType.Single))
+            {
+                IsSearchable = true,
+                VectorSearchDimensions = 1536,
+                VectorSearchProfileName = "vector-profile"
+            }
+        },
+
+            SemanticSearch = new SemanticSearch
+            {
+                Configurations = { semanticConfig },
+                DefaultConfigurationName = "policy-semantic-config"
             },
 
             VectorSearch = new VectorSearch
             {
                 Algorithms =
-                {
-                    new HnswAlgorithmConfiguration("hnsw")
-                }
-                ,
-                Profiles = { new VectorSearchProfile("vector-profile", "hnsw") }
+            {
+                new HnswAlgorithmConfiguration("hnsw")
+            },
+
+                Profiles =
+            {
+                new VectorSearchProfile("vector-profile", "hnsw")
+            }
             }
         };
 
