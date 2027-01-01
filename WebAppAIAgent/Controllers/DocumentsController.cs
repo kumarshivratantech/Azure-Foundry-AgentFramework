@@ -1,4 +1,5 @@
 ﻿using Azure.Search.Documents;
+using Azure.Search.Documents.Models;
 using Microsoft.AspNetCore.Mvc;
 using WebAppAIAgent.Models;
 using WebAppAIAgent.Services;
@@ -20,7 +21,6 @@ public class DocumentsController : ControllerBase
         _embeddingService = embeddingService;
         _searchClient = searchClient;
     }
-
 
     [HttpPost("upload_pdf")]
     public async Task<IActionResult> Upload_Pdf(IFormFile formFile, string tenantId)
@@ -69,6 +69,49 @@ public class DocumentsController : ControllerBase
             TotalChunks = documents.Count,
             Message = "PDF processed successfully."
         });
+    }
+
+    [HttpGet("search_request")]
+    public async Task<IActionResult> SearchRequest([FromQuery] string query_request, [FromQuery] string tenantId)
+    {
+        var embedding_request = await _embeddingService.GenerateEmbeddingAsync(query_request);
+
+        var vector_query = new VectorizedQuery(embedding_request)
+        {
+            KNearestNeighborsCount = 10,
+            Fields = { "contentVector" }
+        };
+
+        var options = new SearchOptions
+        {
+            Size = 10,
+            Filter = $"tenantId eq '{tenantId.Trim().Replace("'", "''")}'",
+            VectorSearch = new VectorSearchOptions
+            {
+                Queries = { vector_query },
+                FilterMode = VectorFilterMode.PreFilter
+            },
+        };
+
+        var results = await _searchClient.SearchAsync<DocumentChunkModel>(
+            query_request,
+            options);
+
+        var response = new List<object>();
+
+        await foreach (var result in results.Value.GetResultsAsync())
+        {
+            response.Add(new
+            {
+                result.Document.DocumentId,
+                result.Document.FileName,
+                result.Document.Content,
+                result.Document.PageNumber,
+                Score = result.Score
+            });
+        }
+
+        return Ok(response);
     }
 
 }
